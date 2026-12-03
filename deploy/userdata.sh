@@ -3,7 +3,7 @@
 set -euo pipefail
 
 REPO_URL="https://github.com/cs390f26/sport-equipment-phase2.git"
-APP_DIR=/home/ec2-user/sport-equipment-monolith
+APP_DIR=/home/ec2-user/sport-equipment-phase2
 
 yum install -y python3.12 git
 
