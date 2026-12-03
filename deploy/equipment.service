@@ -2,7 +2,6 @@
 Description=Equipment locker (gunicorn)
 After=network-online.target mysql-local.service
 Wants=network-online.target
-Requires=mysql-local.service
 
 [Service]
 Type=simple
