@@ -1,6 +1,6 @@
 [Unit]
 Description=Equipment locker (gunicorn)
-After=network-online.target mysql-local.service
+After=network-online.target 
 Wants=network-online.target
 
 [Service]
