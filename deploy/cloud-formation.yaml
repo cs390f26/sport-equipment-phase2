@@ -1,0 +1,326 @@
+AWSTemplateFormatVersion: "2010-09-09"
+
+Description: >
+  Sport Equipment Phase 2 deployment.
+  Creates a VPC, public and private subnets, EC2,
+  RDS MySQL, and Secrets Manager credentials.
+
+Parameters:
+  GitHubUsername:
+    Type: String
+    Default: cs390f26
+    Description: GitHub username or organization containing the repository.
+    AllowedPattern: "^[A-Za-z0-9-]+$"
+
+  SSHCidr:
+    Type: String
+    Description: Your public IP address followed by /32.
+
+Resources:
+
+  # ==================================================
+  # VPC
+  # ==================================================
+
+  EquipmentVPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: equipment-vpc
+
+  # ==================================================
+  # INTERNET GATEWAY
+  # ==================================================
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: equipment-igw
+
+  InternetGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref EquipmentVPC
+      InternetGatewayId: !Ref InternetGateway
+
+  # ==================================================
+  # PUBLIC SUBNET
+  # ==================================================
+
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref EquipmentVPC
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: equipment-public-subnet
+
+  # ==================================================
+  # PRIVATE SUBNETS
+  # ==================================================
+
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref EquipmentVPC
+      CidrBlock: 10.0.2.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: equipment-private-subnet-a
+
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref EquipmentVPC
+      CidrBlock: 10.0.3.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: equipment-private-subnet-b
+
+  # ==================================================
+  # PUBLIC ROUTE TABLE
+  # ==================================================
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref EquipmentVPC
+      Tags:
+        - Key: Name
+          Value: equipment-public-rt
+
+  PublicInternetRoute:
+    Type: AWS::EC2::Route
+    DependsOn: InternetGatewayAttachment
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnetAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet
+      RouteTableId: !Ref PublicRouteTable
+
+  # ==================================================
+  # PRIVATE ROUTE TABLE
+  # ==================================================
+
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref EquipmentVPC
+      Tags:
+        - Key: Name
+          Value: equipment-private-rt
+
+  PrivateSubnetAAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnetA
+      RouteTableId: !Ref PrivateRouteTable
+
+  PrivateSubnetBAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnetB
+      RouteTableId: !Ref PrivateRouteTable
+
+  # ==================================================
+  # EC2 SECURITY GROUP
+  # ==================================================
+
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow SSH and HTTP access to EC2
+      VpcId: !Ref EquipmentVPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref SSHCidr
+          Description: SSH
+
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: HTTP
+
+      Tags:
+        - Key: Name
+          Value: equipment-web-sg
+
+  # ==================================================
+  # RDS SECURITY GROUP
+  # ==================================================
+
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow MySQL connections from EC2 only
+      VpcId: !Ref EquipmentVPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 3306
+          ToPort: 3306
+          SourceSecurityGroupId: !Ref WebSecurityGroup
+          Description: MySQL from EC2
+
+      Tags:
+        - Key: Name
+          Value: equipment-db-sg
+
+  # ==================================================
+  # SECRETS MANAGER
+  # ==================================================
+
+  DatabaseSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Sport equipment database credentials
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"admin"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+      Tags:
+        - Key: Name
+          Value: equipment-db-secret
+
+  # ==================================================
+  # RDS SUBNET GROUP
+  # ==================================================
+
+  DatabaseSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Private subnets for RDS
+      SubnetIds:
+        - !Ref PrivateSubnetA
+        - !Ref PrivateSubnetB
+
+  # ==================================================
+  # RDS MYSQL DATABASE
+  # ==================================================
+
+  EquipmentDatabase:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    DependsOn:
+      - PrivateSubnetAAssociation
+      - PrivateSubnetBAssociation
+    Properties:
+      Engine: mysql
+      EngineVersion: "8.4"
+      DBInstanceClass: db.t3.micro
+      AllocatedStorage: "20"
+      StorageType: gp3
+      StorageEncrypted: true
+
+      DBName: equipment
+
+      MasterUsername: !Sub "{{resolve:secretsmanager:${DatabaseSecret}:SecretString:username}}"
+      MasterUserPassword: !Sub "{{resolve:secretsmanager:${DatabaseSecret}:SecretString:password}}"
+
+      Port: 3306
+      MultiAZ: false
+      PubliclyAccessible: false
+      DeletionProtection: false
+      BackupRetentionPeriod: 1
+
+      DBSubnetGroupName: !Ref DatabaseSubnetGroup
+      VPCSecurityGroups:
+        - !Ref DatabaseSecurityGroup
+
+      Tags:
+        - Key: Name
+          Value: equipment-rds
+
+  # ==================================================
+  # EC2 INSTANCE
+  # ==================================================
+
+  EquipmentInstance:
+    Type: AWS::EC2::Instance
+    DependsOn:
+      - EquipmentDatabase
+      - InternetGatewayAttachment
+      - PublicInternetRoute
+      - PublicSubnetAssociation
+    Properties:
+      ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
+
+      InstanceType: t3.micro
+      KeyName: vockey
+      IamInstanceProfile: LabInstanceProfile
+
+      MetadataOptions:
+        HttpTokens: required
+
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          AssociatePublicIpAddress: true
+          SubnetId: !Ref PublicSubnet
+          GroupSet:
+            - !Ref WebSecurityGroup
+
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+
+          export REPO_URL="https://github.com/${GitHubUsername}/sport-equipment-phase2.git"
+          export AWS_DEFAULT_REGION="${AWS::Region}"
+          export MYSQL_HOST="${EquipmentDatabase.Endpoint.Address}"
+          export DB_SECRET_ARN="${DatabaseSecret}"
+
+          curl -fsSL "https://raw.githubusercontent.com/${GitHubUsername}/sport-equipment-phase2/main/deploy/userdata.sh" \
+            -o /tmp/equipment-userdata.sh
+
+          bash /tmp/equipment-userdata.sh
+
+      Tags:
+        - Key: Name
+          Value: sport-equipment-phase2
+
+# ==================================================
+# STACK OUTPUTS
+# ==================================================
+
+Outputs:
+  PublicIP:
+    Description: EC2 public IPv4 address
+    Value: !GetAtt EquipmentInstance.PublicIp
+
+  WebsiteURL:
+    Description: Sport equipment website
+    Value: !Sub "http://${EquipmentInstance.PublicIp}"
+
+  DatabaseEndpoint:
+    Description: RDS database endpoint
+    Value: !GetAtt EquipmentDatabase.Endpoint.Address
+
+  DatabaseSecretARN:
+    Description: Secrets Manager secret ARN
+    Value: !Ref DatabaseSecret
+
+  VpcId:
+    Description: Equipment VPC ID
+    Value: !Ref EquipmentVPC

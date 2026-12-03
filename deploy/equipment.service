@@ -1,18 +1,23 @@
 [Unit]
 Description=Equipment locker (gunicorn)
-After=network-online.target 
+After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
 User=ec2-user
 Group=ec2-user
+
 WorkingDirectory=/home/ec2-user/sport-equipment-phase2
 EnvironmentFile=/home/ec2-user/sport-equipment-phase2/.env
+
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
 ExecStartPre=/home/ec2-user/sport-equipment-phase2/.venv/bin/python /home/ec2-user/sport-equipment-phase2/scripts/wait_for_mysql.py
+
 ExecStart=/home/ec2-user/sport-equipment-phase2/.venv/bin/gunicorn --workers 2 --bind 0.0.0.0:80 'equipment.app:launch()'
+
 Restart=on-failure
 RestartSec=5
 
