@@ -1,9 +1,0 @@
-flask
-gunicorn
-pytest
-pytest-cov
-pytest-playwright
-python-dotenv
-ruff
-setuptools
-pymysql
