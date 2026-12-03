@@ -1,0 +1,10 @@
+README.md
+setup.py
+src/equipment.egg-info/PKG-INFO
+src/equipment.egg-info/SOURCES.txt
+src/equipment.egg-info/dependency_links.txt
+src/equipment.egg-info/top_level.txt
+tests/test_api.py
+tests/test_db.py
+tests/test_locker.py
+tests/test_types.py
