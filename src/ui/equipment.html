@@ -51,9 +51,10 @@
     <section class="grid equipment-grid" aria-label="Equipment list"></section>
   </main>
 
+  <script src="config.js"></script>
   <script>
     async function loadEquipment() {
-      const response = await fetch('/equipment');
+      const response = await fetch(API_BASE + "/equipment");
       if (!response.ok) {
         throw new Error('Could not load equipment');
       }

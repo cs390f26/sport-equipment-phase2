@@ -66,6 +66,7 @@
     </section>
   </main>
 
+  <script src="config.js"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const equipmentId = params.get('equipmentId');
@@ -83,7 +84,7 @@
       formError.textContent = 'This ticket form needs an equipment selection.';
     } else {
       cancelLink.href = `list-tickets.html?equipmentId=${equipmentId}`;
-      fetch('/equipment')
+      fetch(API_BASE + "/equipment")
         .then((response) => response.json())
         .then((items) => {
           const selected = items.find((entry) => entry.equipmentId === equipmentId);
@@ -115,7 +116,7 @@
         equipmentId,
       };
 
-      const response = await fetch('/tickets', {
+      const response = await fetch(API_BASE + "/tickets", {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

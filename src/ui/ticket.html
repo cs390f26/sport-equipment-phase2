@@ -66,6 +66,7 @@
     </section>
   </main>
 
+  <script src="config.js"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const ticketId = params.get('ticketId');
@@ -85,8 +86,8 @@
       backLink.href = 'equipment.html';
     } else {
       Promise.all([
-        fetch(`/tickets/${encodeURIComponent(ticketId)}`),
-        fetch('/equipment')
+        fetch(API_BASE + "/tickets/" + encodeURIComponent(ticketId)),
+        fetch(API_BASE + "/equipment")
       ])
         .then(async ([ticketResponse, equipmentResponse]) => {
           if (!ticketResponse.ok) {
@@ -110,7 +111,7 @@
           backLink.href = `list-tickets.html?equipmentId=${equipmentId}`;
 
           returnButton.addEventListener('click', async () => {
-            const response = await fetch(`/tickets/${encodeURIComponent(ticket.ticketId)}`, { method: 'DELETE' });
+            const response = await fetch(API_BASE + "/tickets/" + encodeURIComponent(ticket.ticketId), { method: 'DELETE' });
             if (!response.ok) {
               pageError.textContent = 'Could not return this ticket.';
               return;

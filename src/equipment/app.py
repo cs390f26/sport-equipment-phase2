@@ -1,7 +1,7 @@
 import sys
-from pathlib import Path
 
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, jsonify, request
+from flask_cors import CORS
 
 from equipment.db import DatabaseUnavailableError, EquipmentStorage
 from equipment.locker import (
@@ -47,13 +47,13 @@ def _ticket_json(ticket: TicketData) -> dict:
 
 
 def create_app(locker_app: LockerApp) -> Flask:
-    """Build the Flask app and add routes."""
-    ui_dir = Path(__file__).resolve().parents[1] / "ui"
-    app = Flask(__name__, static_folder=str(ui_dir), static_url_path="")
-
-    @app.get("/")
-    def index():
-        return send_from_directory(app.static_folder, "equipment.html")
+    """Build the Flask app and add routes.
+    Pages live in ui/ and are served separately. This app is the JSON API.
+    """
+    app = Flask(__name__)
+    # Pages are a different origin. This API has no cookies and no login.
+    # send_wildcard makes the header "*", rather than echoing the caller's Origin.
+    CORS(app, origins="*", send_wildcard=True)
 
     @app.get("/health")
     def health():

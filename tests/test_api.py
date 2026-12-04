@@ -12,10 +12,32 @@ def client(store):
     return flask_app.test_client()
 
 
-def test_root_serves_ui(client):
-    response = client.get("/")
+@pytest.mark.parametrize(
+    "path",
+    ["/", "/equipment.html", "/styles.css"],
+)
+def test_pages_are_not_served(client, path):
+    response = client.get(path)
+    assert response.status_code == 404
+
+
+def test_cors_allows_any_origin(client):
+    response = client.get("/equipment", headers={"Origin": "http://127.0.0.1:8080"})
+    assert response.headers["Access-Control-Allow-Origin"] == "*"
+
+
+def test_create_preflight(client):
+    response = client.options(
+        "/equipment",
+        headers={
+            "Origin": "http://example.com",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Content-Type",
+        },
+    )
     assert response.status_code == 200
-    assert '<h1>Available gear</h1>' in response.get_data(as_text=True)
+    assert response.headers["Access-Control-Allow-Origin"] == "*"
+    assert "POST" in response.headers["Access-Control-Allow-Methods"]
 
 
 def test_health_ok(client):

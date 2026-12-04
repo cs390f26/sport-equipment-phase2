@@ -63,6 +63,7 @@
         </section>
     </main>
 
+    <script src="config.js"></script>
     <script>
         document.querySelector('#add-gear-form').addEventListener('submit', async (event) => {
             event.preventDefault();
@@ -82,7 +83,7 @@
                 return;
             }
 
-            const response = await fetch('/equipment', {
+            const response = await fetch(API_BASE + "/equipment", {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ itemName, total })

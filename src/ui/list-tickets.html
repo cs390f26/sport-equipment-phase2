@@ -51,6 +51,7 @@
     <section id="ticket-list" class="ticket-list" aria-label="Open tickets for this item"></section>
   </main>
 
+  <script src="config.js"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const equipmentId = params.get('equipmentId');
@@ -67,8 +68,8 @@
     } else {
       addTicketLink.href = `create-ticket.html?equipmentId=${equipmentId}`;
       Promise.all([
-        fetch('/equipment'),
-        fetch(`/tickets?equipmentId=${encodeURIComponent(equipmentId)}`)
+        fetch(API_BASE + "/equipment"),
+        fetch(API_BASE + "/tickets?equipmentId=" + encodeURIComponent(equipmentId))
       ])
         .then(async ([equipmentResponse, ticketsResponse]) => {
           if (!equipmentResponse.ok || !ticketsResponse.ok) {
