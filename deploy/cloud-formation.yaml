@@ -1,7 +1,8 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
   Sport Equipment Phase 2 deployment with a public application load balancer,
-  one EC2 instance, private RDS MySQL, and Secrets Manager credentials.
+  an Auto Scaling group (1–3 EC2 instances), private RDS MySQL,
+  and Secrets Manager credentials.
 
 Parameters:
   GitHubUsername:
@@ -223,44 +224,6 @@ Resources:
         - Key: Name
           Value: equipment-rds
 
-  # Keep the single EC2 instance until ASG initialization is ready.
-  EquipmentInstance:
-    Type: AWS::EC2::Instance
-    DependsOn:
-      - EquipmentDatabase
-      - InternetGatewayAttachment
-      - PublicInternetRoute
-      - PublicSubnetAssociation
-    Properties:
-      ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
-      InstanceType: t3.micro
-      KeyName: vockey
-      IamInstanceProfile: LabInstanceProfile
-      MetadataOptions:
-        HttpTokens: required
-      NetworkInterfaces:
-        - DeviceIndex: "0"
-          AssociatePublicIpAddress: true
-          SubnetId: !Ref PublicSubnet
-          GroupSet:
-            - !Ref WebSecurityGroup
-      UserData:
-        Fn::Base64: !Sub |
-          #!/bin/bash
-          set -euo pipefail
-          export REPO_URL="https://github.com/${GitHubUsername}/sport-equipment-phase2.git"
-          export AWS_DEFAULT_REGION="${AWS::Region}"
-          export MYSQL_HOST="${EquipmentDatabase.Endpoint.Address}"
-          export DB_SECRET_ARN="${DatabaseSecret}"
-
-          curl -fsSL "https://raw.githubusercontent.com/${GitHubUsername}/sport-equipment-phase2/main/deploy/userdata.sh" \
-            -o /tmp/equipment-userdata.sh
-
-          bash /tmp/equipment-userdata.sh
-      Tags:
-        - Key: Name
-          Value: sport-equipment-phase2
-
   # Load balancer, target group, and HTTP listener
   EquipmentLoadBalancer:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
@@ -296,9 +259,6 @@ Resources:
       UnhealthyThresholdCount: 3
       Matcher:
         HttpCode: "200"
-      Targets:
-        - Id: !Ref EquipmentInstance
-          Port: 80
   EquipmentListener:
     Type: AWS::ElasticLoadBalancingV2::Listener
     Properties:
@@ -309,10 +269,83 @@ Resources:
         - Type: forward
           TargetGroupArn: !Ref EquipmentTargetGroup
 
+  # Blueprint for every API instance. The subnets assign public IPv4 addresses
+  # for package downloads and AWS API calls; HTTP ingress is restricted to ALB.
+  EquipmentLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
+        InstanceType: t3.micro
+        KeyName: vockey
+        IamInstanceProfile:
+          Name: LabInstanceProfile
+        MetadataOptions:
+          HttpTokens: required
+        SecurityGroupIds:
+          - !Ref WebSecurityGroup
+        # One-minute CPU metrics for more responsive target tracking.
+        Monitoring:
+          Enabled: true
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            set -euo pipefail
+            export REPO_URL="https://github.com/${GitHubUsername}/sport-equipment-phase2.git"
+            export AWS_DEFAULT_REGION="${AWS::Region}"
+            export MYSQL_HOST="${EquipmentDatabase.Endpoint.Address}"
+            export DB_SECRET_ARN="${DatabaseSecret}"
+
+            curl -fsSL "https://raw.githubusercontent.com/${GitHubUsername}/sport-equipment-phase2/main/deploy/userdata.sh" \
+              -o /tmp/equipment-userdata.sh
+
+            bash /tmp/equipment-userdata.sh
+
+  # Maintain 1–3 API instances across both public subnets. The group registers
+  # instances with the target group automatically and replaces unhealthy ones.
+  EquipmentAutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn:
+      - EquipmentDatabase
+      - EquipmentListener
+      - PublicInternetRoute
+      - PublicSubnetAssociation
+      - PublicSubnetBAssociation
+    Properties:
+      MinSize: "1"
+      MaxSize: "3"
+      DesiredCapacity: "1"
+      VPCZoneIdentifier:
+        - !Ref PublicSubnet
+        - !Ref PublicSubnetB
+      LaunchTemplate:
+        LaunchTemplateId: !Ref EquipmentLaunchTemplate
+        Version: !GetAtt EquipmentLaunchTemplate.LatestVersionNumber
+      TargetGroupARNs:
+        - !Ref EquipmentTargetGroup
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 300
+      DefaultInstanceWarmup: 300
+      Tags:
+        - Key: Name
+          Value: sport-equipment-phase2
+          PropagateAtLaunch: true
+
+  # Target tracking adjusts capacity based on average EC2 CPU utilization.
+  EquipmentScalingPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref EquipmentAutoScalingGroup
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ASGAverageCPUUtilization
+        TargetValue: 50.0
+
 Outputs:
-  PublicIP:
-    Description: EC2 public IPv4 address for SSH
-    Value: !GetAtt EquipmentInstance.PublicIp
+  AutoScalingGroupName:
+    Description: Auto Scaling group name for instance and activity inspection
+    Value: !Ref EquipmentAutoScalingGroup
   WebsiteURL:
     Description: Public load balancer URL for the API
     Value: !Sub "http://${EquipmentLoadBalancer.DNSName}"

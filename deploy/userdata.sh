@@ -102,18 +102,9 @@ echo "Waiting for MySQL."
 # CHECK DATABASE INITIALIZATION
 # ==================================================
 
-SCHEMA_EXISTS=$(.venv/bin/python - <<'PY'
-from equipment.db import EquipmentStorage
-from equipment.settings import ensure_settings
+echo "Checking database initialization."
 
-storage = EquipmentStorage.from_settings(ensure_settings())
-
-try:
-    print("yes" if storage.tables_exist() else "no")
-finally:
-    storage.close()
-PY
-)
+.venv/bin/python scripts/initialize_database.py
 
 # ==================================================
 # INITIALIZE DATABASE IF NEEDED
