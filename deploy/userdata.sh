@@ -107,24 +107,6 @@ echo "Checking database initialization."
 .venv/bin/python scripts/initialize_database.py
 
 # ==================================================
-# INITIALIZE DATABASE IF NEEDED
-# ==================================================
-
-if [ "$SCHEMA_EXISTS" = "no" ]; then
-
-    echo "Creating database tables."
-    .venv/bin/python scripts/create_table.py
-
-    echo "Seeding database."
-    .venv/bin/python scripts/seed.py < /dev/null
-
-else
-
-    echo "Database tables already exist. Skipping initialization."
-
-fi
-
-# ==================================================
 # CONFIGURE AND START APPLICATION
 # ==================================================
 
