@@ -303,6 +303,8 @@ Resources:
 
   # Maintain 1–3 API instances across both public subnets. The group registers
   # instances with the target group automatically and replaces unhealthy ones.
+  # CloudFormation changes do not reboot existing instances by themselves.
+  # After pushing Python or userdata changes, run a rolling instance refresh.
   EquipmentAutoScalingGroup:
     Type: AWS::AutoScaling::AutoScalingGroup
     DependsOn:
