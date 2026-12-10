@@ -177,7 +177,7 @@ aws autoscaling describe-auto-scaling-groups \
 Generate website traffic with the following command to test auto scaling.
 
 ```bash
-hey -z 3m -c 500 "$API_URL/equipment"
+hey -z 5m -c 200 "$API_URL/equipment"
 ```
 
 ## 6. Delete the website bucket
