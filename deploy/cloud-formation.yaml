@@ -336,13 +336,19 @@ Resources:
   # Target tracking adjusts capacity based on average EC2 CPU utilization.
   EquipmentScalingPolicy:
     Type: AWS::AutoScaling::ScalingPolicy
+    DependsOn: EquipmentListener
     Properties:
       AutoScalingGroupName: !Ref EquipmentAutoScalingGroup
       PolicyType: TargetTrackingScaling
       TargetTrackingConfiguration:
         PredefinedMetricSpecification:
-          PredefinedMetricType: ASGAverageCPUUtilization
-        TargetValue: 50.0
+          PredefinedMetricType: ALBRequestCountPerTarget
+          ResourceLabel: !Join
+            - "/"
+            - - !GetAtt EquipmentLoadBalancer.LoadBalancerFullName
+              - !GetAtt EquipmentTargetGroup.TargetGroupFullName
+        TargetValue: 3000.0
+        DisableScaleIn: false
 
 Outputs:
   AutoScalingGroupName:

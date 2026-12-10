@@ -167,9 +167,18 @@ Instances run in two public subnets and register automatically with the ALB
 target group. ELB health checks call `/health`; unhealthy instances are
 replaced by the ASG.
 
-To generate a scale-out load during testing, SSH to an instance and run a CPU
-stress tool or a sustained HTTP load test. Open CloudWatch Alarms and the ASG
-activity history to capture scale-out and scale-in evidence.
+```bash
+aws autoscaling describe-auto-scaling-groups \
+    --region "$REGION" \
+    --query 'AutoScalingGroups[].{Min:MinSize,Max:MaxSize,Desired:DesiredCapacity,Current:length(Instances)}' \
+    --output table
+```
+
+Generate website traffic with the following command to test auto scaling.
+
+```bash
+hey -z 3m -c 500 "$API_URL/equipment"
+```
 
 ## 6. Delete the website bucket
 
