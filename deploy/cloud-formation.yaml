@@ -284,7 +284,7 @@ Resources:
           HttpTokens: required
         SecurityGroupIds:
           - !Ref WebSecurityGroup
-        # One-minute CPU metrics for more responsive target tracking.
+        # Detailed monitoring publishes instance metrics once per minute.
         Monitoring:
           Enabled: true
         UserData:
@@ -342,12 +342,8 @@ Resources:
       PolicyType: TargetTrackingScaling
       TargetTrackingConfiguration:
         PredefinedMetricSpecification:
-          PredefinedMetricType: ALBRequestCountPerTarget
-          ResourceLabel: !Join
-            - "/"
-            - - !GetAtt EquipmentLoadBalancer.LoadBalancerFullName
-              - !GetAtt EquipmentTargetGroup.TargetGroupFullName
-        TargetValue: 3000.0
+          PredefinedMetricType: ASGAverageCPUUtilization
+        TargetValue: 50
         DisableScaleIn: false
 
 Outputs:
