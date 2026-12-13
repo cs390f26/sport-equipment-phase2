@@ -19,14 +19,18 @@ if [[ "$API_URL" != http://* && "$API_URL" != https://* ]]; then
   exit 1
 fi
 
-echo "Creating website bucket s3://${BUCKET_NAME} in ${REGION}."
-if [[ "$REGION" == "us-east-1" ]]; then
-  aws s3api create-bucket --bucket "$BUCKET_NAME" --region "$REGION"
+if aws s3api head-bucket --bucket "$BUCKET_NAME" >/dev/null 2>&1; then
+  echo "Bucket s3://${BUCKET_NAME} already exists. Updating its website files."
 else
-  aws s3api create-bucket \
-    --bucket "$BUCKET_NAME" \
-    --region "$REGION" \
-    --create-bucket-configuration LocationConstraint="$REGION"
+  echo "Creating website bucket s3://${BUCKET_NAME} in ${REGION}."
+  if [[ "$REGION" == "us-east-1" ]]; then
+    aws s3api create-bucket --bucket "$BUCKET_NAME" --region "$REGION"
+  else
+    aws s3api create-bucket \
+      --bucket "$BUCKET_NAME" \
+      --region "$REGION" \
+      --create-bucket-configuration LocationConstraint="$REGION"
+  fi
 fi
 
 # Permit public reads for the website bucket, while leaving the API stack isolated.

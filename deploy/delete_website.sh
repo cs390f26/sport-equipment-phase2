@@ -10,4 +10,9 @@ if [[ $# -ne 1 ]]; then
 fi
 
 BUCKET_NAME="$1"
-aws s3 rb "s3://${BUCKET_NAME}" --force
+
+if aws s3api head-bucket --bucket "$BUCKET_NAME" >/dev/null 2>&1; then
+  aws s3 rb "s3://${BUCKET_NAME}" --force
+else
+  echo "Website bucket s3://${BUCKET_NAME} is already gone."
+fi
