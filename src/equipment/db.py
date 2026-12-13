@@ -1,6 +1,8 @@
 import re
+import secrets
 import sqlite3
 import threading
+from dataclasses import replace
 
 import pymysql
 from pymysql.err import IntegrityError
@@ -76,6 +78,14 @@ class TicketAlreadyExistsError(Exception):
 
 class TicketNotFoundError(Exception):
     """Raised when deleting a ticket id that is not stored."""
+
+
+class NotEnoughEquipmentError(Exception):
+    """Raised when a borrow asks for more than the locked row has left."""
+
+
+# A colliding ticket id is tried again without releasing the equipment lock.
+_TICKET_ID_ATTEMPTS = 5
 
 
 class EquipmentStorage:
@@ -302,6 +312,19 @@ class EquipmentStorage:
                 ) from exc
             raise DatabaseUnavailableError(f"database unavailable: {exc}") from exc
 
+    def add_ticket_if_available(self, ticket: TicketData) -> TicketData:
+        """Lock this equipment, store the ticket if it fits, then unlock.
+
+        The lock starts at the equipment-row read and ends at COMMIT or
+        ROLLBACK. COMMIT stores the ticket and unlocks. ROLLBACK unlocks
+        when the item is missing, the quantity does not fit, or no ticket
+        id can be stored. A second borrow of the same item waits on the lock
+        and then sees this ticket.
+        """
+        if self._memory:
+            return self._add_ticket_if_available_memory(ticket)
+        return self._add_ticket_if_available_mysql(ticket)
+
     def get_ticket(self, ticket_id: str) -> TicketData | None:
         """Return one ticket, or None if it does not exist."""
         rows, _rowcount = self._execute(
@@ -343,6 +366,72 @@ class EquipmentStorage:
         )
         if rowcount == 0:
             raise TicketNotFoundError(f"ticket {ticket_id!r} not found")
+
+    def _add_ticket_if_available_mysql(self, ticket: TicketData) -> TicketData:
+        connection = self._connect()
+        try:
+            with connection.cursor() as cursor:
+                # Lock. Other borrows of this item wait until COMMIT or ROLLBACK.
+                cursor.execute(
+                    """
+                    SELECT total
+                    FROM Equipment
+                    WHERE equipmentId = %s
+                    FOR UPDATE
+                    """,
+                    (ticket.equipment_id,),
+                )
+                equipment = cursor.fetchone()
+                quantities = ()
+                if equipment is not None:
+                    # Lock open tickets so a return waits until this borrow finishes.
+                    cursor.execute(
+                        """
+                        SELECT quantity
+                        FROM Ticket
+                        WHERE equipmentId = %s
+                        FOR UPDATE
+                        """,
+                        (ticket.equipment_id,),
+                    )
+                    quantities = cursor.fetchall()
+                _reject_if_unavailable(
+                    equipment, quantities, ticket, connection.rollback
+                )
+                stored = _insert_ticket_keeping_lock(cursor, ticket, "%s", connection)
+            # Unlock. The ticket is stored.
+            connection.commit()
+            return stored
+        except pymysql.MySQLError as exc:
+            self._discard_mysql(connection)
+            raise DatabaseUnavailableError(f"database unavailable: {exc}") from exc
+
+    def _add_ticket_if_available_memory(self, ticket: TicketData) -> TicketData:
+        # Lock. BEGIN IMMEDIATE reserves the in-memory database until COMMIT
+        # or ROLLBACK, which is the unlock.
+        self._conn.execute("BEGIN IMMEDIATE")
+        try:
+            cursor = self._conn.execute(
+                "SELECT total FROM Equipment WHERE equipmentId = ?",
+                (ticket.equipment_id,),
+            )
+            equipment = cursor.fetchone()
+            quantities = ()
+            if equipment is not None:
+                cursor = self._conn.execute(
+                    "SELECT quantity FROM Ticket WHERE equipmentId = ?",
+                    (ticket.equipment_id,),
+                )
+                quantities = cursor.fetchall()
+            _reject_if_unavailable(
+                equipment, quantities, ticket, self._conn.rollback
+            )
+            stored = _insert_ticket_keeping_lock(self._conn, ticket, "?", self._conn)
+            self._conn.commit()
+            return stored
+        except sqlite3.Error as exc:
+            self._conn.rollback()
+            raise DatabaseUnavailableError(f"database unavailable: {exc}") from exc
 
     def _connect(self):
         """Return this thread's MySQL connection, opening one if needed."""
@@ -414,6 +503,58 @@ class EquipmentStorage:
             raise
         except sqlite3.Error as exc:
             raise DatabaseUnavailableError(f"database unavailable: {exc}") from exc
+
+
+def _reject_if_unavailable(equipment_row, quantity_rows, ticket, rollback) -> None:
+    """Unlock and reject when the item is missing or the request does not fit."""
+    if equipment_row is None:
+        rollback()
+        raise EquipmentNotFoundError(f"equipment {ticket.equipment_id!r} not found")
+    borrowed = sum(int(row["quantity"]) for row in quantity_rows)
+    available = int(equipment_row["total"]) - borrowed
+    if ticket.quantity > available:
+        rollback()
+        raise NotEnoughEquipmentError(
+            f"equipment {ticket.equipment_id!r} has {available} available"
+        )
+
+
+def _insert_ticket_keeping_lock(cursor, ticket: TicketData, placeholder: str, connection):
+    """Insert while the equipment lock is still held. Retry a colliding id."""
+    stored = ticket
+    sql = f"""
+        INSERT INTO Ticket
+            (ticketId, createdAt, name, quantity, equipmentId)
+        VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
+    """
+    for _ in range(_TICKET_ID_ATTEMPTS):
+        try:
+            cursor.execute(
+                sql,
+                (
+                    stored.ticket_id,
+                    stored.created_at,
+                    stored.name,
+                    stored.quantity,
+                    stored.equipment_id,
+                ),
+            )
+            return stored
+        except (IntegrityError, sqlite3.IntegrityError) as exc:
+            if _is_duplicate(exc):
+                stored = replace(stored, ticket_id=secrets.token_hex(4))
+                continue
+            # Unlock. The insert cannot be stored.
+            connection.rollback()
+            if _is_foreign_key(exc):
+                raise EquipmentNotFoundError(
+                    f"equipment {ticket.equipment_id!r} not found"
+                ) from exc
+            raise DatabaseUnavailableError(f"database unavailable: {exc}") from exc
+    connection.rollback()
+    raise TicketAlreadyExistsError(
+        f"ticket {ticket.ticket_id!r} already exists"
+    )
 
 
 def _is_duplicate(exc: BaseException) -> bool:

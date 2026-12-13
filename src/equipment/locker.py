@@ -6,6 +6,7 @@ from equipment.db import (
     EquipmentAlreadyExistsError,
     EquipmentNotFoundError,
     EquipmentStorage,
+    NotEnoughEquipmentError,
     TicketAlreadyExistsError,
     TicketNotFoundError,
 )
@@ -35,6 +36,16 @@ class ServiceUnavailableError(Exception):
     """Raised when the data store cannot be reached."""
 
 
+class TicketIdCollisionError(ServiceUnavailableError):
+    """Raised when every generated ticket id is already stored."""
+
+
+def _raise_unavailable(exc: DatabaseUnavailableError) -> None:
+    raise ServiceUnavailableError(
+        "The service is unavailable because the database cannot be reached."
+    ) from exc
+
+
 class LockerApp:
     """Application rules for the equipment locker. Construct with EquipmentStorage."""
 
@@ -49,18 +60,14 @@ class LockerApp:
         try:
             self._store.ping()
         except DatabaseUnavailableError as exc:
-            raise ServiceUnavailableError(
-                "The service is unavailable because the database cannot be reached."
-            ) from exc
+            _raise_unavailable(exc)
 
     def list_equipment(self) -> list[EquipmentView]:
         """Return every item, ordered by name, with available quantity filled in."""
         try:
             rows = self._store.list_equipment()
         except DatabaseUnavailableError as exc:
-            raise ServiceUnavailableError(
-                "The service is unavailable because the database cannot be reached."
-            ) from exc
+            _raise_unavailable(exc)
 
         views = []
         for equipment in rows:
@@ -96,9 +103,7 @@ class LockerApp:
                 "The service is unavailable because an equipment ID collision occurred."
             ) from exc
         except DatabaseUnavailableError as exc:
-            raise ServiceUnavailableError(
-                "The service is unavailable because the database cannot be reached."
-            ) from exc
+            _raise_unavailable(exc)
         return equipment_view(equipment, 0)
 
     def list_tickets(self, equipment_id: str) -> list[TicketSummary]:
@@ -110,9 +115,7 @@ class LockerApp:
         try:
             tickets = self._store.list_tickets(equipment_id)
         except DatabaseUnavailableError as exc:
-            raise ServiceUnavailableError(
-                "The service is unavailable because the database cannot be reached."
-            ) from exc
+            _raise_unavailable(exc)
         tickets.sort(key=lambda ticket: ticket.created_at, reverse=True)
         return [ticket_summary(ticket) for ticket in tickets]
 
@@ -133,14 +136,6 @@ class LockerApp:
         if quantity < 1:
             raise ValidationError("The quantity must be at least 1.")
 
-        equipment = self._require_equipment(equipment_id)
-        available = equipment.total - self._borrowed(equipment_id)
-        if quantity > available:
-            raise ConflictError(
-                "Not enough equipment is available for that request. "
-                "Please choose a smaller quantity."
-            )
-
         ticket = TicketData(
             ticket_id=secrets.token_hex(4),
             created_at=_now_utc(),
@@ -149,27 +144,27 @@ class LockerApp:
             equipment_id=equipment_id,
         )
         try:
-            self._store.add_ticket(ticket)
+            # Locks the equipment row, then unlocks on commit or rollback.
+            return self._store.add_ticket_if_available(ticket)
+        except NotEnoughEquipmentError as exc:
+            raise ConflictError(
+                "Not enough equipment is available for that request. "
+            ) from exc
         except EquipmentNotFoundError as exc:
             raise NotFoundError(f"Equipment {equipment_id!r} was not found.") from exc
         except TicketAlreadyExistsError as exc:
-            raise ServiceUnavailableError(
-                "The service is unavailable because a ticket ID collision occurred."
+            raise TicketIdCollisionError(
+                "The ticket could not be created at this time. Please try again."
             ) from exc
         except DatabaseUnavailableError as exc:
-            raise ServiceUnavailableError(
-                "The service is unavailable because the database cannot be reached."
-            ) from exc
-        return ticket
+            _raise_unavailable(exc)
 
     def get_ticket(self, ticket_id: str) -> TicketData:
         """Return one open ticket, or raise NotFoundError."""
         try:
             ticket = self._store.get_ticket(ticket_id)
         except DatabaseUnavailableError as exc:
-            raise ServiceUnavailableError(
-                "The service is unavailable because the database cannot be reached."
-            ) from exc
+            _raise_unavailable(exc)
         if ticket is None:
             raise NotFoundError(f"Ticket {ticket_id!r} was not found.")
         return ticket
@@ -182,17 +177,13 @@ class LockerApp:
         except TicketNotFoundError as exc:
             raise NotFoundError(f"Ticket {ticket_id!r} was not found.") from exc
         except DatabaseUnavailableError as exc:
-            raise ServiceUnavailableError(
-                "The service is unavailable because the database cannot be reached."
-            ) from exc
+            _raise_unavailable(exc)
 
     def _require_equipment(self, equipment_id: str) -> EquipmentData:
         try:
             equipment = self._store.get_equipment(equipment_id)
         except DatabaseUnavailableError as exc:
-            raise ServiceUnavailableError(
-                "The service is unavailable because the database cannot be reached."
-            ) from exc
+            _raise_unavailable(exc)
         if equipment is None:
             raise NotFoundError(f"Equipment {equipment_id!r} was not found.")
         return equipment
@@ -201,9 +192,7 @@ class LockerApp:
         try:
             tickets = self._store.list_tickets(equipment_id)
         except DatabaseUnavailableError as exc:
-            raise ServiceUnavailableError(
-                "The service is unavailable because the database cannot be reached."
-            ) from exc
+            _raise_unavailable(exc)
         return sum(ticket.quantity for ticket in tickets)
 
 

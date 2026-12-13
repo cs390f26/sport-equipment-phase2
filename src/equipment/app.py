@@ -9,6 +9,7 @@ from equipment.locker import (
     LockerApp,
     NotFoundError,
     ServiceUnavailableError,
+    TicketIdCollisionError,
     ValidationError,
 )
 from equipment.settings import ensure_settings
@@ -17,6 +18,10 @@ from equipment.types import EquipmentView, TicketData, TicketSummary
 
 def _error(message: str, status: int):
     return jsonify({"message": message}), status
+
+
+def _unavailable():
+    return jsonify({"status": "unavailable"}), 503
 
 
 def _equipment_json(item: EquipmentView) -> dict:
@@ -60,7 +65,7 @@ def create_app(locker_app: LockerApp) -> Flask:
         try:
             locker_app.health()
         except ServiceUnavailableError:
-            return jsonify({"status": "unavailable"}), 503
+            return _unavailable()
         return jsonify({"status": "ok"}), 200
 
     @app.get("/equipment")
@@ -68,7 +73,7 @@ def create_app(locker_app: LockerApp) -> Flask:
         try:
             items = locker_app.list_equipment()
         except ServiceUnavailableError:
-            return jsonify({"status": "unavailable"}), 503
+            return _unavailable()
         return jsonify([_equipment_json(item) for item in items]), 200
 
     @app.post("/equipment")
@@ -83,7 +88,7 @@ def create_app(locker_app: LockerApp) -> Flask:
         except ValidationError as exc:
             return _error(str(exc), 400)
         except ServiceUnavailableError:
-            return jsonify({"status": "unavailable"}), 503
+            return _unavailable()
         response = jsonify(_equipment_json(created))
         response.status_code = 201
         response.headers["Location"] = f"/equipment/{created.equipment_id}"
@@ -99,7 +104,7 @@ def create_app(locker_app: LockerApp) -> Flask:
         except NotFoundError:
             return _error("Equipment not found", 404)
         except ServiceUnavailableError:
-            return jsonify({"status": "unavailable"}), 503
+            return _unavailable()
         return jsonify([_summary_json(ticket) for ticket in tickets]), 200
 
     @app.post("/tickets")
@@ -121,8 +126,10 @@ def create_app(locker_app: LockerApp) -> Flask:
             return _error(str(exc), 409)
         except NotFoundError:
             return _error("Equipment not found", 404)
+        except TicketIdCollisionError as exc:
+            return _error(str(exc), 503)
         except ServiceUnavailableError:
-            return jsonify({"status": "unavailable"}), 503
+            return _unavailable()
         response = jsonify(_ticket_json(ticket))
         response.status_code = 201
         response.headers["Location"] = f"/tickets/{ticket.ticket_id}"
@@ -135,7 +142,7 @@ def create_app(locker_app: LockerApp) -> Flask:
         except NotFoundError:
             return _error("Ticket not found", 404)
         except ServiceUnavailableError:
-            return jsonify({"status": "unavailable"}), 503
+            return _unavailable()
         return jsonify(_ticket_json(ticket)), 200
 
     @app.delete("/tickets/<ticket_id>")
@@ -145,7 +152,7 @@ def create_app(locker_app: LockerApp) -> Flask:
         except NotFoundError:
             return _error("Ticket not found", 404)
         except ServiceUnavailableError:
-            return jsonify({"status": "unavailable"}), 503
+            return _unavailable()
         return "", 204
 
     return app

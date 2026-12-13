@@ -158,6 +158,28 @@ def test_create_ticket(client, store):
     assert gloves["available"] == 11
 
 
+def test_create_ticket_id_collision_message_differs_from_quantity(client, store, monkeypatch):
+    load_locker(store)
+    monkeypatch.setattr(
+        "equipment.locker.secrets.token_hex",
+        lambda _nbytes: LUCAS_TICKET.ticket_id,
+    )
+    monkeypatch.setattr(
+        "equipment.db.secrets.token_hex",
+        lambda _nbytes: LUCAS_TICKET.ticket_id,
+    )
+    response = client.post(
+        "/tickets",
+        json={"name": "Alex", "quantity": 1, "equipmentId": GLOVES.equipment_id},
+    )
+    assert response.status_code == 503
+    message = response.get_json()["message"]
+    assert message == "The ticket could not be created at this time. Please try again."
+    assert message != (
+        "Not enough equipment is available for that request. "
+    )
+
+
 def test_create_ticket_conflict_when_none_available(client, store):
     load_locker(store)
     response = client.post(
@@ -168,7 +190,6 @@ def test_create_ticket_conflict_when_none_available(client, store):
     assert response.get_json() == {
         "message": (
             "Not enough equipment is available for that request. "
-            "Please choose a smaller quantity."
         )
     }
 
