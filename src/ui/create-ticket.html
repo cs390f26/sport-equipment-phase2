@@ -43,13 +43,14 @@
       <div class="item-chip">
         <div>
           <p class="eyebrow">Selected item</p>
-          <h2 id="item-name" class="item-name">Loading...</h2>
+          <h2 id="item-name" class="item-name"></h2>
         </div>
-        <p id="qty-pill" class="qty"><b>0</b> <span>available</span></p>
+        <p id="qty-pill" class="qty" hidden></p>
       </div>
 
+      <p id="form-error" class="form-error" role="alert"></p>
+
       <form id="create-ticket-form" class="form">
-        <div id="form-error" class="alert form-error" role="alert"></div>
         <label>
           Your name
           <input type="text" name="name" placeholder="First and last name" required>
@@ -70,20 +71,42 @@
   <script>
     const params = new URLSearchParams(window.location.search);
     const equipmentId = params.get('equipmentId');
+    const itemName = params.get('itemName');
+    const availableParam = params.get('available');
     const itemNameEl = document.querySelector('#item-name');
     const qtyPill = document.querySelector('#qty-pill');
     const cancelLink = document.querySelector('#cancel-link');
     const form = document.querySelector('#create-ticket-form');
     const formError = document.querySelector('#form-error');
 
+    function showAvailable(count) {
+      qtyPill.innerHTML = `<b>${count}</b> <span>available</span>`;
+      qtyPill.hidden = false;
+    }
+
+    function listTicketsHref(name = itemName) {
+      const query = new URLSearchParams({ equipmentId });
+      if (name) {
+        query.set('itemName', name);
+      }
+      return `list-tickets.html?${query}`;
+    }
+
+    if (itemName) {
+      itemNameEl.textContent = itemName;
+    }
+    if (availableParam !== null && availableParam !== '') {
+      showAvailable(availableParam);
+    }
+
     if (!equipmentId) {
       itemNameEl.textContent = 'No equipment selected';
-      qtyPill.innerHTML = '<b>0</b> <span>available</span>';
+      showAvailable(0);
       cancelLink.href = 'equipment.html';
       form.querySelector('button').disabled = true;
       formError.textContent = 'This ticket form needs an equipment selection.';
     } else {
-      cancelLink.href = `list-tickets.html?equipmentId=${equipmentId}`;
+      cancelLink.href = listTicketsHref();
       fetch(API_BASE + "/equipment")
         .then((response) => response.json())
         .then((items) => {
@@ -92,12 +115,17 @@
             throw new Error('Equipment not found');
           }
           itemNameEl.textContent = selected.itemName;
-          qtyPill.innerHTML = `<b>${selected.available}</b> <span>available</span>`;
+          cancelLink.href = listTicketsHref(selected.itemName);
+          showAvailable(selected.available);
         })
         .catch((error) => {
           console.error(error);
-          itemNameEl.textContent = 'Equipment unavailable';
-          qtyPill.innerHTML = '<b>0</b> <span>available</span>';
+          if (!itemName) {
+            itemNameEl.textContent = 'Equipment unavailable';
+          }
+          if (availableParam === null || availableParam === '') {
+            showAvailable(0);
+          }
           formError.textContent = 'Could not load the selected item.';
           form.querySelector('button').disabled = true;
         });
@@ -109,7 +137,6 @@
         return;
       }
 
-      formError.textContent = '';
       const payload = {
         name: form.elements.name.value.trim(),
         quantity: Number(form.elements.quantity.value),
@@ -128,7 +155,7 @@
         return;
       }
 
-      window.location.href = `list-tickets.html?equipmentId=${equipmentId}`;
+      window.location.href = listTicketsHref(itemNameEl.textContent || itemName);
     });
   </script>
 </body>

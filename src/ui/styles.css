@@ -133,14 +133,55 @@ img {
   margin-bottom: 1.4rem;
 }
 
-.page-head .stat-pill {
-  margin-top: 1.7rem;
-}
-
 .page-head-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: center;
   gap: 0.7rem;
+  flex-shrink: 0;
+  margin-top: 1.7rem;
+  /* Longest pill + gap + primary button; extra space stays left of the pill. */
+  width: 18.25rem;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* Same-width primary actions on equipment and ticket list pages. */
+.page-head-actions .btn.btn-primary {
+  width: 7.65rem;
+  min-width: 7.65rem;
+  height: 46px;
+  min-height: 46px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  padding-left: 0.65rem;
+  padding-right: 0.65rem;
+}
+
+.page-head-actions .stat-pill {
+  margin: 0;
+  justify-self: end;
+  width: auto;
+  max-width: 100%;
+  height: 46px;
+  min-height: 46px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 1;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* Keep layout space while the count loads so the action button does not jump. */
+.stat-pill.is-loading {
+  visibility: hidden;
+}
+
+.page-head h1 {
+  min-height: 1.15em;
 }
 
 .eyebrow {
@@ -167,6 +208,7 @@ h1 {
 }
 
 .stat-pill {
+  margin: 0;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -288,6 +330,16 @@ h1 {
   display: grid;
   gap: 1rem;
   max-width: 520px;
+}
+
+.form-error {
+  min-height: 1.4rem;
+  margin: 0.5rem 0 0.15rem;
+  max-width: 520px;
+  color: #7a1a14;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.35;
 }
 
 label {
@@ -486,12 +538,20 @@ input:focus-visible {
     padding-top: 1.4rem;
   }
 
-  .page-head .stat-pill {
+  .page-head-actions {
     margin-top: 0;
+    width: 100%;
+    grid-template-columns: 1fr auto;
   }
 
-  .page-head-actions {
-    flex-wrap: wrap;
+  .page-head-actions .stat-pill {
+    width: auto;
+    min-width: 0;
+  }
+
+  .page-head-actions .btn.btn-primary {
+    width: 7.65rem;
+    min-width: 7.65rem;
   }
 
   .ticket-row .btn {

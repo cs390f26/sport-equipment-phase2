@@ -34,29 +34,29 @@
     <header class="page-head">
       <div>
         <p class="eyebrow">Open a ticket to return</p>
-        <h1 id="ticket-heading">Loading...</h1>
+        <h1 id="ticket-heading"></h1>
         <p class="lede">Return the item to the locker.</p>
       </div>
     </header>
 
-    <section id="ticket-panel" class="card panel">
+    <section id="ticket-panel" class="card panel" hidden>
       <div id="page-error" class="alert page-error" role="alert"></div>
       <dl class="detail-grid">
         <div>
           <dt>Borrower</dt>
-          <dd id="borrower">-</dd>
+          <dd id="borrower"></dd>
         </div>
         <div>
           <dt>Item</dt>
-          <dd id="item-name">-</dd>
+          <dd id="item-name"></dd>
         </div>
         <div>
           <dt>Quantity</dt>
-          <dd id="quantity">-</dd>
+          <dd id="quantity"></dd>
         </div>
         <div>
           <dt>Created</dt>
-          <dd id="created-at">-</dd>
+          <dd id="created-at"></dd>
         </div>
       </dl>
       <div class="actions">
@@ -72,6 +72,7 @@
     const ticketId = params.get('ticketId');
     const pageError = document.querySelector('#page-error');
     const ticketHeading = document.querySelector('#ticket-heading');
+    const ticketPanel = document.querySelector('#ticket-panel');
     const borrowerEl = document.querySelector('#borrower');
     const itemNameEl = document.querySelector('#item-name');
     const quantityEl = document.querySelector('#quantity');
@@ -81,10 +82,12 @@
 
     if (!ticketId) {
       ticketHeading.textContent = 'Ticket missing';
+      ticketPanel.hidden = false;
       pageError.textContent = 'No ticket ID was provided.';
       returnButton.hidden = true;
       backLink.href = 'equipment.html';
     } else {
+      ticketHeading.textContent = `Ticket ${ticketId}`;
       Promise.all([
         fetch(API_BASE + "/tickets/" + encodeURIComponent(ticketId)),
         fetch(API_BASE + "/equipment")
@@ -102,13 +105,19 @@
           const item = equipment.find((entry) => entry.equipmentId === ticket.equipmentId);
           const itemName = item ? item.itemName : 'Unknown item';
           const equipmentId = ticket.equipmentId;
+          const listQuery = new URLSearchParams({ equipmentId });
+          if (item) {
+            listQuery.set('itemName', item.itemName);
+          }
+          const listHref = `list-tickets.html?${listQuery}`;
 
           ticketHeading.textContent = `Ticket ${ticket.ticketId}`;
           borrowerEl.textContent = ticket.name;
           itemNameEl.textContent = itemName;
           quantityEl.textContent = String(ticket.quantity);
           createdAtEl.textContent = new Date(ticket.createdAt).toLocaleString();
-          backLink.href = `list-tickets.html?equipmentId=${equipmentId}`;
+          backLink.href = listHref;
+          ticketPanel.hidden = false;
 
           returnButton.addEventListener('click', async () => {
             const response = await fetch(API_BASE + "/tickets/" + encodeURIComponent(ticket.ticketId), { method: 'DELETE' });
@@ -116,12 +125,13 @@
               pageError.textContent = 'Could not return this ticket.';
               return;
             }
-            window.location.href = `list-tickets.html?equipmentId=${equipmentId}`;
+            window.location.href = listHref;
           });
         })
         .catch((error) => {
           console.error(error);
           ticketHeading.textContent = 'Ticket unavailable';
+          ticketPanel.hidden = false;
           pageError.textContent = 'This ticket could not be loaded.';
           returnButton.hidden = true;
           backLink.href = 'equipment.html';

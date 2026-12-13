@@ -39,11 +39,11 @@
     <header class="page-head">
       <div>
         <p class="eyebrow">Open tickets</p>
-        <h1 id="item-name">Loading...</h1>
+        <h1 id="item-name"></h1>
         <p class="lede">Open tickets for this item. Choose one to view or return it.</p>
       </div>
       <div class="page-head-actions">
-        <p class="stat-pill">Loading...</p>
+        <p class="stat-pill is-loading"></p>
         <a id="add-ticket-link" class="btn btn-primary" href="create-ticket.html">Add ticket</a>
       </div>
     </header>
@@ -55,18 +55,32 @@
   <script>
     const params = new URLSearchParams(window.location.search);
     const equipmentId = params.get('equipmentId');
+    const itemName = params.get('itemName');
     const ticketList = document.querySelector('#ticket-list');
     const itemNameEl = document.querySelector('#item-name');
     const statEl = document.querySelector('.stat-pill');
     const addTicketLink = document.querySelector('#add-ticket-link');
 
+    function equipmentQuery(extra = {}) {
+      const query = new URLSearchParams({ equipmentId, ...extra });
+      if (itemName) {
+        query.set('itemName', itemName);
+      }
+      return query;
+    }
+
+    if (itemName) {
+      itemNameEl.textContent = itemName;
+    }
+
     if (!equipmentId) {
       itemNameEl.textContent = 'Equipment not selected';
+      statEl.classList.remove('is-loading');
       statEl.textContent = 'Missing equipment ID';
       ticketList.innerHTML = '<p class="alert page-error" role="alert">No equipment selected.</p>';
       addTicketLink.href = 'equipment.html';
     } else {
-      addTicketLink.href = `create-ticket.html?equipmentId=${equipmentId}`;
+      addTicketLink.href = `create-ticket.html?${equipmentQuery()}`;
       Promise.all([
         fetch(API_BASE + "/equipment"),
         fetch(API_BASE + "/tickets?equipmentId=" + encodeURIComponent(equipmentId))
@@ -84,6 +98,11 @@
           }
 
           itemNameEl.textContent = item.itemName;
+          addTicketLink.href = `create-ticket.html?${equipmentQuery({
+            itemName: item.itemName,
+            available: String(item.available),
+          })}`;
+          statEl.classList.remove('is-loading');
           statEl.textContent = `${tickets.length} ticket${tickets.length === 1 ? '' : 's'}`;
 
           if (tickets.length === 0) {
@@ -91,19 +110,32 @@
             return;
           }
 
-          ticketList.innerHTML = tickets.map((ticket) => `
-            <a class="card ticket-row" href="ticket.html?ticketId=${ticket.ticketId}">
-              <div>
-                <h2 class="item-name">${ticket.name}</h2>
-                <p class="ticket-meta"><span>Qty ${ticket.quantity}</span></p>
-              </div>
-              <span class="btn btn-primary">View ticket</span>
-            </a>
-          `).join('');
+          ticketList.replaceChildren();
+          tickets.forEach((ticket) => {
+            const link = document.createElement('a');
+            link.className = 'card ticket-row';
+            link.href = `ticket.html?ticketId=${encodeURIComponent(ticket.ticketId)}`;
+            const text = document.createElement('div');
+            const name = document.createElement('h2');
+            name.className = 'item-name';
+            name.textContent = ticket.name;
+            const meta = document.createElement('p');
+            meta.className = 'ticket-meta';
+            meta.innerHTML = `<span>Qty ${ticket.quantity}</span>`;
+            text.append(name, meta);
+            const button = document.createElement('span');
+            button.className = 'btn btn-primary';
+            button.textContent = 'View ticket';
+            link.append(text, button);
+            ticketList.appendChild(link);
+          });
         })
         .catch((error) => {
           console.error(error);
-          itemNameEl.textContent = 'Unable to load tickets';
+          if (!itemName) {
+            itemNameEl.textContent = 'Unable to load tickets';
+          }
+          statEl.classList.remove('is-loading');
           statEl.textContent = 'Error';
           ticketList.innerHTML = '<p class="alert page-error" role="alert">Unable to load this item\'s tickets.</p>';
         });

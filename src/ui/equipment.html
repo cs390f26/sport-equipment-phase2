@@ -43,7 +43,7 @@
         <p class="lede">Choose an item to see who has it out.</p>
       </div>
       <div class="page-head-actions">
-        <p class="stat-pill">Loading...</p>
+        <p class="stat-pill is-loading"></p>
         <a class="btn btn-primary" href="add-gear.html">Add gear</a>
       </div>
     </header>
@@ -66,19 +66,28 @@
       items.forEach((item) => {
         const link = document.createElement('a');
         link.className = 'card equipment-btn';
-        link.href = `list-tickets.html?equipmentId=${item.equipmentId}`;
-        link.innerHTML = `
-          <h2 class="item-name">${item.itemName}</h2>
-          <p class="qty"><b>${item.available}/${item.total}</b> <span>available</span></p>
-        `;
+        const query = new URLSearchParams({
+          equipmentId: item.equipmentId,
+          itemName: item.itemName,
+        });
+        link.href = `list-tickets.html?${query}`;
+        const name = document.createElement('h2');
+        name.className = 'item-name';
+        name.textContent = item.itemName;
+        const qty = document.createElement('p');
+        qty.className = 'qty';
+        qty.innerHTML = `<b>${item.available}/${item.total}</b> <span>available</span>`;
+        link.append(name, qty);
         grid.appendChild(link);
       });
 
+      stat.classList.remove('is-loading');
       stat.textContent = `${items.length} items in the locker`;
     }
 
     loadEquipment().catch((error) => {
       const stat = document.querySelector('.stat-pill');
+      stat.classList.remove('is-loading');
       stat.classList.add('alert');
       stat.setAttribute('role', 'alert');
       stat.textContent = 'Unable to load equipment';
