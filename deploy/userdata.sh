@@ -24,11 +24,6 @@ APP_DIR=/home/ec2-user/sport-equipment-phase2
 
 yum install -y python3.12 git
 
-# Install AWS CLI if it is not already available.
-if ! command -v aws >/dev/null 2>&1; then
-    yum install -y awscli-2
-fi
-
 # ==================================================
 # CLONE REPOSITORY
 # ==================================================
@@ -50,40 +45,22 @@ python3.12 -m venv .venv
 .venv/bin/pip install "pymysql[rsa]"
 
 # ==================================================
-# RETRIEVE DATABASE CREDENTIALS
+# WRITE NON-SECRET DATABASE SETTINGS
 # ==================================================
 
-echo "Retrieving database credentials from Secrets Manager."
+# The password stays in Secrets Manager. ensure_settings() reads it with boto3
+# when DB_SECRET_ARN is set. AWS_DEFAULT_REGION is recorded because Gunicorn
+# starts later from this file and does not inherit the boot-script environment.
 
-(
-    umask 077
+echo "Writing database settings."
 
-    cp config/example.env .env
-
-    aws secretsmanager get-secret-value \
-        --secret-id "$DB_SECRET_ARN" \
-        --query SecretString \
-        --output text \
-        --no-cli-pager | .venv/bin/python -c '
-import json
-import os
-import sys
-from dotenv import set_key
-
-secret = json.load(sys.stdin)
-
-settings = {
-    "MYSQL_HOST": os.environ["MYSQL_HOST"],
-    "MYSQL_PORT": "3306",
-    "MYSQL_USER": secret["username"],
-    "MYSQL_PASSWORD": secret["password"],
-    "MYSQL_DATABASE": "equipment"
-}
-
-for key, value in settings.items():
-    set_key(".env", key, value, quote_mode="never")
-'
-)
+cat > .env <<EOF
+MYSQL_HOST=${MYSQL_HOST}
+MYSQL_PORT=3306
+MYSQL_DATABASE=equipment
+DB_SECRET_ARN=${DB_SECRET_ARN}
+AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION}
+EOF
 
 chmod 600 .env
 

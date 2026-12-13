@@ -60,8 +60,10 @@ aws cloudformation deploy \
 This is also the command used to update the stack. CloudFormation creates or
 updates RDS, Secrets Manager, the ALB, security groups, target group, launch
 template, and Auto Scaling group. The launch template uses
-`deploy/userdata.sh`; userdata clones the repository, retrieves the RDS password,
-creates or verifies the schema, and starts Gunicorn on port 80.
+`deploy/userdata.sh`; userdata clones the repository and records the database
+host and secret ARN. The app reads the password from Secrets Manager with
+boto3 when it starts, creates or verifies the schema, and starts Gunicorn on
+port 80.
 
 Pushing Python code to GitHub does not update existing EC2 instances. Userdata
 runs only when EC2 instances are newly provisioned. In addition, rerunning
