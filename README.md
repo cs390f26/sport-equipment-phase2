@@ -2,16 +2,15 @@
 
 This is the Phase 2 implementation of the Equipment application. See the
 **specs** repository for the product specifications (use cases, API, data
-model, and related materials).
+model, and related materials). In the specs, the data model originally was planned to be AWS Aurora. However, in this deployment RDS MySQL is used because this application is small: two tables and light traffic do not need Aurora.
 
-The browser UI is static, Flask provides the JSON API, and AWS deployment uses
-RDS MySQL, an Application Load Balancer, and an Auto Scaling group.
+The browser UI is static, Flask provides the JSON API, and AWS deployment uses RDS MySQL, an Application Load Balancer, and an Auto Scaling group.
 
 ## Documentation
 
 | Doc                                      | Contents                                                                        |
 | ---------------------------------------- | ------------------------------------------------------------------------------- |
-| [Development setup](docs/development.md) | Virtualenv, install, requirements, `.env`, MySQL, run the app, acceptance tests |
+| [Development setup](docs/development.md) | Virtualenv, install, requirements, `.env`, MySQL, run the app, pytest |
 | [AWS deployment](docs/deploy.md)      | CloudFormation, S3 website, ALB/ASG, scaling, teardown                            |
 
 ## Updating the AWS application
@@ -28,8 +27,10 @@ bash deploy/refresh_instances.sh "sport-equipment-phase2" "us-east-1"
 ```
 
 The rolling instance refresh replaces ASG instances so they execute the latest
-userdata and clone the latest `main` branch. Static UI changes should still be
-uploaded separately with [create_website.sh](deploy/create_website.sh).
+userdata and clone the latest `main` branch. Create the stack and the separate
+website with [deploy.sh](deploy/deploy.sh). Delete the website and then the
+stack with [teardown.sh](deploy/teardown.sh). Static UI changes can be uploaded
+again with [create_website.sh](deploy/create_website.sh).
 
 ## Quick start
 

@@ -2,7 +2,9 @@
 
 This project uses separate development servers: Flask serves only the JSON API
 and a small Python HTTP server serves the static UI. The app requires Python
-3.12+ and a local MySQL server.
+3.12+ and a local MySQL server. The same code deploys to AWS. This page is the
+laptop setup. The S3 website, load balancer, Auto Scaling group, and RDS
+database are in [AWS deployment](deploy.md).
 
 ## Prerequisites
 
@@ -57,7 +59,7 @@ MYSQL_PASSWORD=
 MYSQL_DATABASE=equipment
 ```
 
-Update the values to match your local database setup. The app loads these values automatically via `python-dotenv`.
+Update the values to match your local database setup. The app loads these values automatically via `python-dotenv`. Leave `DB_SECRET_ARN` unset. On EC2, user-data writes the host, port, database name, and secret ARN, and the app reads the username and password from Secrets Manager with boto3.
 
 > The app will fail to start if any required setting is missing.
 
@@ -102,7 +104,7 @@ python3 scripts/seed.py
 
 ```
 
-This script creates the `Equipment` and `Ticket` tables in the configured database.
+These commands create the `Equipment` and `Ticket` tables and load the sample rows.
 
 If you need to reset the schema later, you can also delete the tables with:
 

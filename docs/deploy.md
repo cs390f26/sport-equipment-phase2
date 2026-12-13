@@ -6,23 +6,52 @@ The deployment has two separately managed parts:
    `deploy/cloud-formation.yaml`. It includes the VPC, security groups,
    Application Load Balancer, Auto Scaling group, EC2 launch template,
    Secrets Manager secret, and RDS MySQL database.
-2. The website bucket is created by `deploy/create_website.sh`. It is not
-   included in the API stack and is deleted by `deploy/delete_website.sh`.
+2. The website bucket is created by `deploy/create_website.sh` and deleted by
+   `deploy/delete_website.sh`. It is not included in the API stack.
+   `deploy/deploy.sh` creates the stack and then the bucket.
+   `deploy/teardown.sh` deletes the bucket and then the stack.
 
 ## Architecture
 
+***Outside the VPC***                                             ***Inside the VPC***
 ```text
-Browser -> S3 static website -> browser API calls -> ALB -> EC2 ASG -> RDS MySQL
-                                      |
-                                      +-> public port 80 load-balancer security group
-                                           EC2 security group permits HTTP only from ALB
-                                           RDS security group permits MySQL only from EC2
+User's browser
+    | pages
+    v
+S3 website bucket
+    | API calls
+    v
+                                    Load balancer security group
+                                    port 80 from the internet
+                                        |
+                                        v
+                                    Application Load Balancer
+                                        |
+                                        v
+                                    EC2 security group
+                                    port 80 from the load balancer
+                                    port 22 from your IP
+                                        |
+                                        v
+Secrets Manager  <--- boto3 ------ Auto Scaling group
+outside the VPC      at startup    1 to 3 EC2 instances
+LabInstanceProfile                      |
+no custom IAM role                      | SQL
+                                        v
+                                    Database security group
+                                    port 3306 from the EC2 security group
+                                        |
+                                        v
+                                    RDS MySQL
+                                    private subnets
 ```
 
 The browser downloads HTML, CSS, and JavaScript from S3. JavaScript calls the
-load balancer, which distributes API traffic to healthy EC2 instances. All
-instances use the same RDS database and the shared Secrets Manager credential,
-so application state remains consistent.
+load balancer, which distributes API traffic to healthy EC2 instances. When an
+instance boots, it reads the database username and password from Secrets
+Manager. That service is outside the VPC. The instance then connects to RDS
+inside the VPC. All instances use the same database and the same secret, so
+application state remains consistent.
 
 ## Prerequisites
 
@@ -42,41 +71,39 @@ aws configure set region "$REGION"
 Choose a globally unique bucket name if `$(whoami)` is already used by an
 existing bucket.
 
-## 1. Create the API, database, load balancer, and scaling group
+## 1. Create the API stack and the website
 
 Run from the repository root:
 
 ```bash
-aws cloudformation deploy \
-  --stack-name "$STACK" \
-  --template-file deploy/cloud-formation.yaml \
-  --region "$REGION" \
-  --parameter-overrides \
-    GitHubUsername=cs390f26 \
-    SSHCidr="$SSH_CIDR" \
-  --capabilities CAPABILITY_IAM
+bash deploy/deploy.sh
 ```
 
-This is also the command used to update the stack. CloudFormation creates or
-updates RDS, Secrets Manager, the ALB, security groups, target group, launch
-template, and Auto Scaling group. The launch template uses
-`deploy/userdata.sh`; userdata clones the repository and records the database
-host and secret ARN. The app reads the password from Secrets Manager with
-boto3 when it starts, creates or verifies the schema, and starts Gunicorn on
-port 80.
+This creates or updates the CloudFormation stack, reads the load balancer
+address from the `WebsiteURL` output, then creates the separate website bucket
+and uploads the pages. CloudFormation creates or updates RDS, Secrets Manager,
+the ALB, security groups, target group, launch template, and Auto Scaling
+group. The website bucket is not part of that stack.
 
-Pushing Python code to GitHub does not update existing EC2 instances. Userdata
-runs only when EC2 instances are newly provisioned. In addition, rerunning
-`aws cloudformation deploy` with an unchanged template does not automatically
-replace existing instances.
+The launch template uses `deploy/userdata.sh`. Userdata clones the repository
+and records the database host and secret ARN. The app reads the password from
+Secrets Manager with boto3 when it starts, creates or verifies the schema, and
+starts Gunicorn on port 80.
 
-Wait for completion:
+The script uses region `us-east-1`, stack `sport-equipment-phase2`, GitHub
+user `cs390f26`, a bucket named `sport-equipment-phase2-$(whoami)`, and your
+current public IP for SSH. Override any of those by setting `REGION`, `STACK`,
+`GITHUB_USERNAME`, `BUCKET`, or `SSH_CIDR` before the command.
+
+`deploy/deploy.sh` waits until the stack command finishes, prints the load
+balancer address, and then uploads the website. Pushing Python code to GitHub
+does not update existing EC2 instances. Userdata runs only when EC2 instances
+are newly provisioned. Rerunning the script with an unchanged template does
+not automatically replace existing instances.
+
+Read the stack outputs, including the load balancer address:
 
 ```bash
-aws cloudformation wait stack-create-complete \
-  --stack-name "$STACK" \
-  --region "$REGION"
-
 aws cloudformation describe-stacks \
   --stack-name "$STACK" \
   --region "$REGION" \
@@ -130,8 +157,9 @@ aws autoscaling start-instance-refresh \
 
 ## 3. Create and upload the website bucket
 
-The static website is a separate deployment. Use a globally unique bucket
-name, then run:
+`deploy/deploy.sh` already does this after the stack finishes. The bucket
+stays separate from the API stack. To upload the pages again without updating
+the stack, run:
 
 ```bash
 bash deploy/create_website.sh "$BUCKET" "$API_URL" "$REGION"
@@ -182,27 +210,19 @@ Generate website traffic with the following command to test auto scaling.
 hey -z 5m -c 200 "$API_URL/equipment"
 ```
 
-## 6. Delete the website bucket
+## 6. Delete the website and the API deployment
 
-Delete static content separately:
-
-```bash
-bash deploy/delete_website.sh "$BUCKET"
-```
-
-## 7. Delete the API deployment
-
-Delete the CloudFormation stack only after the website bucket is removed:
+Run from the repository root:
 
 ```bash
-aws cloudformation delete-stack \
-  --stack-name "$STACK" \
-  --region "$REGION"
-
-aws cloudformation wait stack-delete-complete \
-  --stack-name "$STACK" \
-  --region "$REGION"
+bash deploy/teardown.sh
 ```
 
-This deletes the ALB, ASG, launch template, EC2 capacity, RDS instance, secret,
-security groups, subnets, and VPC created by the API stack.
+This deletes the website bucket first with `deploy/delete_website.sh`, then
+deletes the CloudFormation stack and waits until it is gone. The bucket is
+separate from the stack, so deleting the stack does not remove the bucket.
+Stack deletion removes the ALB, ASG, launch template, EC2 capacity, RDS
+instance, secret, security groups, subnets, and VPC.
+
+Use the same `REGION`, `STACK`, and `BUCKET` values you used for
+`deploy/deploy.sh`. The defaults match that script.
