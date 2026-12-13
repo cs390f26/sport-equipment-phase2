@@ -130,6 +130,7 @@ Resources:
   LoadBalancerSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
+      GroupName: sport-equip-balancer-sg
       GroupDescription: Allow public HTTP access to the load balancer
       VpcId: !Ref EquipmentVPC
       SecurityGroupIngress:
@@ -140,10 +141,11 @@ Resources:
           Description: Public HTTP
       Tags:
         - Key: Name
-          Value: equipment-alb-sg
+          Value: sport-equip-balancer-sg
   WebSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
+      GroupName: sport-equip-instance-sg
       GroupDescription: Allow SSH and HTTP access to EC2
       VpcId: !Ref EquipmentVPC
       SecurityGroupIngress:
@@ -159,10 +161,11 @@ Resources:
           Description: HTTP from load balancer only
       Tags:
         - Key: Name
-          Value: equipment-web-sg
+          Value: sport-equip-instance-sg
   DatabaseSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
+      GroupName: sport-equip-rds-sg
       GroupDescription: Allow MySQL connections from EC2 only
       VpcId: !Ref EquipmentVPC
       SecurityGroupIngress:
@@ -173,7 +176,7 @@ Resources:
           Description: MySQL from EC2
       Tags:
         - Key: Name
-          Value: equipment-db-sg
+          Value: sport-equip-rds-sg
 
   # Secrets Manager and RDS
   DatabaseSecret:
@@ -203,6 +206,7 @@ Resources:
       - PrivateSubnetAAssociation
       - PrivateSubnetBAssociation
     Properties:
+      DBInstanceIdentifier: sport-equip-rds
       Engine: mysql
       EngineVersion: "8.4"
       DBInstanceClass: db.t3.micro
@@ -222,7 +226,7 @@ Resources:
         - !Ref DatabaseSecurityGroup
       Tags:
         - Key: Name
-          Value: equipment-rds
+          Value: sport-equip-rds
 
   # Load balancer, target group, and HTTP listener
   EquipmentLoadBalancer:
@@ -232,6 +236,7 @@ Resources:
       - PublicSubnetAssociation
       - PublicSubnetBAssociation
     Properties:
+      Name: sport-equip-load-balancer
       Type: application
       Scheme: internet-facing
       IpAddressType: ipv4
@@ -242,10 +247,11 @@ Resources:
         - !Ref LoadBalancerSecurityGroup
       Tags:
         - Key: Name
-          Value: equipment-alb
+          Value: sport-equip-load-balancer
   EquipmentTargetGroup:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
     Properties:
+      Name: sport-equip-target-group
       VpcId: !Ref EquipmentVPC
       TargetType: instance
       Protocol: HTTP
@@ -274,6 +280,7 @@ Resources:
   EquipmentLaunchTemplate:
     Type: AWS::EC2::LaunchTemplate
     Properties:
+      LaunchTemplateName: sport-equip-launch-template
       LaunchTemplateData:
         ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
         InstanceType: t3.micro
@@ -314,6 +321,7 @@ Resources:
       - PublicSubnetAssociation
       - PublicSubnetBAssociation
     Properties:
+      AutoScalingGroupName: sport-equip-auto-scaling
       MinSize: "1"
       MaxSize: "3"
       DesiredCapacity: "1"
