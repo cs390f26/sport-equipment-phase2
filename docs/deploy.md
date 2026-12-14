@@ -192,10 +192,12 @@ The target group can also be inspected in the EC2 console by the
 ## 5. Scaling
 
 The Auto Scaling group is configured for `DesiredCapacity=1`, `MinSize=1`, and
-`MaxSize=3`. CPU target tracking keeps average ASG CPU near 50 percent.
-Instances run in two public subnets and register automatically with the ALB
-target group. ELB health checks call `/health`; unhealthy instances are
-replaced by the ASG.
+`MaxSize=3`. Target tracking uses the ALB's `ALBRequestCountPerTarget` metric
+and targets 3,000 requests per target per minute; it scales out as request
+volume rises above the target and scales in as volume falls below it, subject
+to the configured minimum and maximum. Instances run in two public subnets and
+register automatically with the ALB target group. ELB health checks call
+`/health`; unhealthy instances are replaced by the ASG.
 
 ```bash
 aws autoscaling describe-auto-scaling-groups \

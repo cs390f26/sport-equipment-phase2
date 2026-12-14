@@ -341,7 +341,7 @@ Resources:
           Value: sport-equipment-phase2
           PropagateAtLaunch: true
 
-  # Target tracking adjusts capacity based on average EC2 CPU utilization.
+  # Target tracking adjusts capacity based on requests per target from the ALB.
   EquipmentScalingPolicy:
     Type: AWS::AutoScaling::ScalingPolicy
     DependsOn: EquipmentListener
@@ -350,8 +350,12 @@ Resources:
       PolicyType: TargetTrackingScaling
       TargetTrackingConfiguration:
         PredefinedMetricSpecification:
-          PredefinedMetricType: ASGAverageCPUUtilization
-        TargetValue: 50
+          PredefinedMetricType: ALBRequestCountPerTarget
+          ResourceLabel: !Join
+            - /
+            - - !GetAtt EquipmentLoadBalancer.LoadBalancerFullName
+              - !GetAtt EquipmentTargetGroup.TargetGroupFullName
+        TargetValue: 3000
         DisableScaleIn: false
 
 Outputs:
